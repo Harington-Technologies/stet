@@ -73,6 +73,21 @@
   var TON = { vert: [T.vertF, T.vertT], orange: [T.orangeF, T.orangeT], rouge: [T.rougeF, T.rougeT], gris: [T.grisF, T.gris], bleu: [T.bleuF, T.bleuT], rose: ['F3E6EC', T.roseFonce] };
   function etatHar(e) { return { 'Validé': 'vert', 'Refusé': 'rouge', 'Annulé': 'orange', 'En cours': 'orange' }[e] || 'gris'; }
 
+  // Fusionne verticalement, dans une même consultation, les cellules identiques des colonnes indiquées
+  function fusionner(p, cellules, cols) {
+    var lignes = p.map(function (r, k) { return cellules(r, k); });
+    cols.forEach(function (ci) {
+      var k = 0;
+      while (k < p.length) {
+        var n = 1;
+        while (k + n < p.length && p[k + n].besoin_id === p[k].besoin_id && lignes[k + n][ci] && lignes[k][ci] && lignes[k + n][ci].text === lignes[k][ci].text) n++;
+        if (n > 1) { lignes[k][ci].options.rowspan = n; for (var j = 1; j < n; j++) lignes[k + j][ci] = null; }
+        k += n;
+      }
+    });
+    return lignes.map(function (l) { return l.filter(function (c) { return c !== null; }); });
+  }
+
   // ================= COMOP =================
   function genererComop(PptxGen, D, IMG) {
     var pres = nouvelle(PptxGen, IMG, 'COMOP STET · ' + fdLong(D.date));
@@ -110,22 +125,12 @@
       var s = contenu(pres, 'Mouvements CDC' + (all.length > 1 ? ' · ' + (i + 1) + ' / ' + all.length : ''), 'État des mouvements depuis le dernier COMOP');
       if (!p.length) { vide(s, 'Aucun mouvement depuis le dernier COMOP.'); return; }
       var h = ['Num UO', 'UO', 'Réf. Oalia', "Typologie d'UO", 'Séniorité', 'Spécificité', 'Prescripteur', 'Émission', 'Envoi solution', 'Retour prescripteur', 'Go / NoGo', 'Présentation profil', 'Retour après entretien', 'État HAR', 'État STET', 'Début mission'];
-      var lignes = [h.map(function (x) { return H(x, { fontSize: 7.5 }); })];
-      var fusion = [2, 3, 4, 5, 6, 7, 14];
-      p.forEach(function (r, k) {
-        var debut = k === 0 || p[k - 1].besoin_id !== r.besoin_id, n = 1;
-        if (debut) while (k + n < p.length && p[k + n].besoin_id === r.besoin_id) n++;
+      var lignes = [h.map(function (x) { return H(x, { fontSize: 7.5 }); })].concat(fusionner(p, function (r) {
         var t = TON[etatHar(r.etat_har)], ts = TON[r.etat_stet === 'En cours' ? 'orange' : 'gris'];
-        var cel = [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), C(fd(r.emission), { align: 'center' }),
+        return [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), C(fd(r.emission), { align: 'center' }),
           C(fd(r.envoi), { align: 'center' }), C(fd(r.retour) || '–', { align: 'center' }), C(r.gonogo || '–', { align: 'center' }), C(fd(r.presentation) || '–', { align: 'center' }), C(fd(r.retour_entretien) || '–', { align: 'center' }),
           C(r.etat_har, { align: 'center', bold: true, fill: { color: t[0] }, color: t[1] }), C(r.etat_stet, { align: 'center', bold: true, fill: { color: ts[0] }, color: ts[1] }), C(fd(r.debut_mission), { align: 'center', bold: true, color: T.vertT })];
-        var ligne = [];
-        cel.forEach(function (c, ci) {
-          if (fusion.indexOf(ci) >= 0) { if (!debut) return; if (n > 1) c.options.rowspan = n; }
-          ligne.push(c);
-        });
-        lignes.push(ligne);
-      });
+      }, [2, 3, 4, 5, 6, 7, 14]));
       tableau(s, lignes, { y: 1.95, fontSize: 7.5, colW: [0.62, 0.78, 0.92, 0.9, 0.7, 0.72, 0.72, 0.72, 0.72, 0.74, 0.68, 0.74, 0.74, 0.68, 0.68, 0.72], rowH: 0.38 });
       if (i === all.length - 1) note(s, noteMvt);
     });
@@ -144,21 +149,17 @@
     if (So.refusees) note(s4, enLettres(So.refusees) + ' ' + pl(So.refusees, 'proposition refusée', 'propositions refusées') + (D.refus_par ? ' : principalement sur ' + D.refus_par + '.' : '.'));
 
     // 4. KPI IQ1, IQ3, IQ4, IQ5
-    function iq(v, k, ok5) {
+    function iq(v, k, ok5, force) {
       if (v === null || v === undefined || v === '') return C('N/A', { align: 'center', color: T.gris });
-      var t = TON[(k === 'iq5' ? ok5 !== false : v <= sq[k]) ? 'vert' : 'orange'];
+      var t = TON[force && force[k] ? force[k] : (k === 'iq5' ? ok5 !== false : v <= sq[k]) ? 'vert' : 'orange'];
       return C(nb(v, 0), { align: 'center', bold: true, fill: { color: t[0] }, color: t[1] });
     }
     paquets(P, 11).forEach(function (p, i, all) {
       var s = contenu(pres, 'Zoom sur les KPI applicables' + (all.length > 1 ? ' · ' + (i + 1) + ' / ' + all.length : ''), 'Indicateurs IQ1, IQ3, IQ4 et IQ5 par proposition');
       if (!p.length) { vide(s, 'Aucune proposition sur la période.'); return; }
-      var lignes = [['Num UO', 'UO', 'Réf. Oalia', "Typologie d'UO", 'Séniorité', 'Spécificité', 'Prescripteur', 'IQ1', 'IQ3', 'IQ4', 'IQ5'].map(function (x) { return H(x); })];
-      p.forEach(function (r, k) {
-        var debut = k === 0 || p[k - 1].besoin_id !== r.besoin_id, n = 1;
-        if (debut) while (k + n < p.length && p[k + n].besoin_id === r.besoin_id) n++;
-        var cel = [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), iq(r.iq1, 'iq1'), iq(r.iq3, 'iq3'), iq(r.iq4, 'iq4'), iq(r.iq5, 'iq5', r.iq5_ok)];
-        lignes.push(cel.filter(function (c, ci) { if (ci >= 2 && ci <= 6) { if (!debut) return false; if (n > 1) c.options.rowspan = n; } return true; }));
-      });
+      var lignes = [['Num UO', 'UO', 'Réf. Oalia', "Typologie d'UO", 'Séniorité', 'Spécificité', 'Prescripteur', 'IQ1', 'IQ3', 'IQ4', 'IQ5'].map(function (x) { return H(x); })].concat(fusionner(p, function (r) {
+        return [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), iq(r.iq1, 'iq1', null, r.couleurs), iq(r.iq3, 'iq3', null, r.couleurs), iq(r.iq4, 'iq4', null, r.couleurs), iq(r.iq5, 'iq5', r.iq5_ok, r.couleurs)];
+      }, [2, 3, 4, 5, 6]));
       tableau(s, lignes, { y: 1.95, fontSize: 9, colW: [0.78, 0.95, 1.3, 1.7, 1.15, 1.1, 1.18, 0.85, 0.85, 0.85, 0.85], rowH: 0.36 });
       s.addShape(pres.shapes.RECTANGLE, { x: X0, y: 6.44, w: 0.18, h: 0.18, fill: { color: T.vertF }, line: { color: T.vertT, width: 0.5 } });
       s.addShape(pres.shapes.RECTANGLE, { x: X0 + 1.2, y: 6.44, w: 0.18, h: 0.18, fill: { color: T.orangeF }, line: { color: T.orangeT, width: 0.5 } });
@@ -177,7 +178,7 @@
         var l = [C(r.num, { align: 'center' }), C(r.uo, { align: 'center' }), C(r.nom, { bold: true }), C(r.prenom), C(r.ecm, { color: T.gris })];
         var m = 0;
         while (m < nM) {
-          if (r.demarrage && m === 0 && r.demarrage.avant > 0) { l.push(C('Démarrage ' + r.demarrage.libelle, { colspan: r.demarrage.avant, align: 'center', italic: true, fill: { color: T.orangeF }, color: T.orangeT })); m = r.demarrage.avant; continue; }
+          if (r.demarrage && m === 0 && r.demarrage.avant > 0) { l.push(C((r.demarrage.avant > 1 ? 'Démarrage ' : 'Dém. ') + r.demarrage.libelle, { colspan: r.demarrage.avant, align: 'center', italic: true, fill: { color: T.orangeF }, color: T.orangeT })); m = r.demarrage.avant; continue; }
           var j = r.jours[m];
           l.push(C(j == null ? '' : nb(j, 2), { align: 'center', color: j != null && j < 10 ? 'C0392B' : T.texte }));
           m++;

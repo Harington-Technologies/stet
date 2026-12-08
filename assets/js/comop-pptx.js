@@ -77,7 +77,7 @@
   function genererComop(PptxGen, D, IMG) {
     var pres = nouvelle(PptxGen, IMG, 'COMOP STET · ' + fdLong(D.date));
     pres.title = 'COMOP STET ' + fd(D.date);
-    var sq = D.seuils || { iq1: 5, iq3: 5, iq4: 10, iq5: 5 };
+    var sq = Object.assign({ iq1: 5, iq3: 6, iq4: 1, iq7: 70 }, D.seuils || {});
 
     couverture(pres, 'Comité opérationnel  ·  ' + fdLong(D.date), 'COMOP STET', 'Gestion CDC STET – Harington', 'Suivi des consultations, KPI contractuels, pilotage des ' + (D.plafond || 213) + ' jours et règle des 3 ans');
 
@@ -144,9 +144,9 @@
     if (So.refusees) note(s4, enLettres(So.refusees) + ' ' + pl(So.refusees, 'proposition refusée', 'propositions refusées') + (D.refus_par ? ' : principalement sur ' + D.refus_par + '.' : '.'));
 
     // 4. KPI IQ1, IQ3, IQ4, IQ5
-    function iq(v, k) {
+    function iq(v, k, ok5) {
       if (v === null || v === undefined || v === '') return C('N/A', { align: 'center', color: T.gris });
-      var t = TON[v <= (sq[k] == null ? 5 : sq[k]) ? 'vert' : 'orange'];
+      var t = TON[(k === 'iq5' ? ok5 !== false : v <= sq[k]) ? 'vert' : 'orange'];
       return C(nb(v, 0), { align: 'center', bold: true, fill: { color: t[0] }, color: t[1] });
     }
     paquets(P, 11).forEach(function (p, i, all) {
@@ -156,14 +156,14 @@
       p.forEach(function (r, k) {
         var debut = k === 0 || p[k - 1].besoin_id !== r.besoin_id, n = 1;
         if (debut) while (k + n < p.length && p[k + n].besoin_id === r.besoin_id) n++;
-        var cel = [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), iq(r.iq1, 'iq1'), iq(r.iq3, 'iq3'), iq(r.iq4, 'iq4'), iq(r.iq5, 'iq5')];
+        var cel = [C(r.num_uo, { align: 'center' }), C(r.candidat, { bold: true, align: 'center' }), C(r.ref, { align: 'center' }), C(r.typologie, { align: 'center' }), C(r.seniorite, { align: 'center' }), C(r.specificite, { align: 'center' }), C(r.prescripteur, { align: 'center' }), iq(r.iq1, 'iq1'), iq(r.iq3, 'iq3'), iq(r.iq4, 'iq4'), iq(r.iq5, 'iq5', r.iq5_ok)];
         lignes.push(cel.filter(function (c, ci) { if (ci >= 2 && ci <= 6) { if (!debut) return false; if (n > 1) c.options.rowspan = n; } return true; }));
       });
       tableau(s, lignes, { y: 1.95, fontSize: 9, colW: [0.78, 0.95, 1.3, 1.7, 1.15, 1.1, 1.18, 0.85, 0.85, 0.85, 0.85], rowH: 0.36 });
       s.addShape(pres.shapes.RECTANGLE, { x: X0, y: 6.44, w: 0.18, h: 0.18, fill: { color: T.vertF }, line: { color: T.vertT, width: 0.5 } });
       s.addShape(pres.shapes.RECTANGLE, { x: X0 + 1.2, y: 6.44, w: 0.18, h: 0.18, fill: { color: T.orangeF }, line: { color: T.orangeT, width: 0.5 } });
       s.addText([{ text: 'Vert', options: {} }], { x: X0 + 0.27, y: 6.38, w: 0.8, h: 0.3, fontFace: T.corps, fontSize: 10, color: T.texte2, margin: 0, isTextBox: true });
-      s.addText('Orange  ·  seuils en jours ouvrés : IQ1 ≤ ' + sq.iq1 + ', IQ3 ≤ ' + sq.iq3 + ', IQ4 ≤ ' + sq.iq4 + ', IQ5 ≤ ' + sq.iq5, { x: X0 + 1.47, y: 6.38, w: 8, h: 0.3, fontFace: T.corps, fontSize: 10, color: T.texte2, margin: 0, isTextBox: true });
+      s.addText('Orange  ·  engagements (jours ouvrés) : IQ1 réponse ≤ ' + sq.iq1 + ' j · IQ3 validation et soutenance ≤ ' + sq.iq3 + ' j · IQ4 Go / NoGo ≤ 24 h · IQ5 démarrage ≤ 1 mois', { x: X0 + 1.47, y: 6.38, w: 10, h: 0.3, fontFace: T.corps, fontSize: 10, color: T.texte2, margin: 0, isTextBox: true });
     });
 
     // 5. IQ7 taux d'activité
@@ -182,12 +182,13 @@
           l.push(C(j == null ? '' : nb(j, 2), { align: 'center', color: j != null && j < 10 ? 'C0392B' : T.texte }));
           m++;
         }
-        l.push(C(r.taux == null ? '' : r.taux + ' %', { align: 'center', bold: true, fill: { color: T.vertF }, color: T.vertT }));
+        var okT = r.taux == null || r.taux >= sq.iq7;
+        l.push(C(r.taux == null ? '' : r.taux + ' %', { align: 'center', bold: true, fill: { color: okT ? T.vertF : T.rougeF }, color: okT ? T.vertT : T.rougeT }));
         lignes.push(l);
       });
       var colM = Math.min(0.62, (LARG - 0.35 - 0.65 - 1.25 - 1.15 - 1.75 - 0.85) / Math.max(nM, 1));
       tableau(s, lignes, { y: 1.95, fontSize: 8, colW: [0.35, 0.65, 1.25, 1.15, 1.75].concat(I7.mois.map(function () { return colM; })).concat([0.85]), rowH: 0.245 });
-      if (i === all.length - 1) note(s, 'Jours travaillés par mois. En rouge : mois à moins de 10 jours. En orange : collaborateurs arrivés en cours d’année.');
+      if (i === all.length - 1) note(s, 'Jours travaillés par mois. En rouge : mois à moins de 10 jours. En orange : collaborateurs arrivés en cours d’année. Engagement IQ7 : présence > ' + sq.iq7 + ' %.');
     });
 
     // 6. Pilotage des 213 jours, par équipe (ECM)

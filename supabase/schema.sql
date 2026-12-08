@@ -184,5 +184,15 @@ create policy cv_lire on storage.objects for select to authenticated using (buck
 create policy cv_ajouter on storage.objects for insert to authenticated with check (bucket_id = 'cv' and public.est_harington());
 create policy cv_supprimer on storage.objects for delete to authenticated using (bucket_id = 'cv' and public.est_harington());
 
+-- ---------- Durcissement des fonctions ----------
+alter function public.est_membre() set search_path = public;
+alter function public.est_harington() set search_path = public;
+alter function public.est_admin() set search_path = public;
+revoke all on function public.mon_role() from public, anon;
+revoke all on function public.est_membre() from public, anon;
+revoke all on function public.est_harington() from public, anon;
+revoke all on function public.est_admin() from public, anon;
+grant execute on function public.mon_role(), public.est_membre(), public.est_harington(), public.est_admin() to authenticated;
+
 -- ---------- Premier administrateur ----------
 insert into public.equipe (email, nom, role) values ('wessafi@harington.fr', 'Wadi Essafi', 'admin') on conflict do nothing;

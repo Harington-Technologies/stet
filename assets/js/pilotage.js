@@ -51,7 +51,7 @@ function ouvresMois(y, m, r) {
 function ouvresEntre(a, b, inclure) { var A = dt(a), B = dt(b); if (!A || !B || B < A) return null; if (!inclure) A.setDate(A.getDate() + 1); return ouvres(A, B); }
 
 // ================= État =================
-var S = { moi: null, role: null, ressources: [], jours: [], besoins: [], pos: [], comops: [], equipe: [], demandes: [], plafond: 213, fermeture: 5, seuils: { iq1: 5, iq3: 6, iq4: 1, iq7: 70 }, annee: new Date().getFullYear() };
+var S = { moi: null, role: null, ressources: [], jours: [], besoins: [], pos: [], comops: [], equipe: [], demandes: [], tjm: [], plafond: 213, fermeture: 5, seuils: { iq1: 5, iq3: 6, iq4: 1, iq7: 70 }, annee: new Date().getFullYear() };
 var estH = function () { return S.role === 'admin' || S.role === 'harington'; };
 var estA = function () { return S.role === 'admin'; };
 var parId = function (l, id) { return l.find(function (x) { return x.id === id; }); };
@@ -65,9 +65,10 @@ async function charger() {
     q(db.from('comops').select('*').order('date_comop', { ascending: false })),
     q(db.from('equipe').select('*').order('email')),
     estA() ? q(db.from('demandes').select('*').eq('statut', 'en_attente').order('cree_le')) : Promise.resolve([]),
-    q(db.from('parametres').select('*'))
+    q(db.from('parametres').select('*')),
+    q(db.from('tjm').select('*'))
   ]);
-  S.ressources = res[0]; S.jours = res[1]; S.besoins = res[2]; S.pos = res[3]; S.comops = res[4]; S.equipe = res[5]; S.demandes = res[6];
+  S.ressources = res[0]; S.jours = res[1]; S.besoins = res[2]; S.pos = res[3]; S.comops = res[4]; S.equipe = res[5]; S.demandes = res[6]; S.tjm = res[8];
   res[7].forEach(function (p) {
     if (p.cle === 'plafond_jours') S.plafond = Number(p.valeur) || 213;
     if (p.cle === 'fermeture_stet') S.fermeture = Number(p.valeur) || 0;
@@ -86,7 +87,7 @@ function libSortie(e) {
   return fd(iso(s));
 }
 function niveau3(r) {
-  if (r.statut !== 'actif') return null; var e = echeance3(r); if (!e) return null;
+  if (r.statut !== 'actif' || r.hors_cdc) return null; var e = echeance3(r); if (!e) return null;
   if (e.reste < 0) return { cls: 'b-bad', txt: 'Dépassée', ordre: 0 };
   if (e.reste <= 90) return { cls: 'b-bad', txt: 'Dans ' + e.reste + ' j', ordre: 1 };
   if (e.reste <= 180) return { cls: 'b-warn', txt: 'Dans ' + Math.round(e.reste / 30.4) + ' mois', ordre: 2 };
@@ -179,7 +180,7 @@ function enTete(sur, titre, sous, outils) { return '<div class="entete"><div><p 
 
 // ---------- Tableau de bord ----------
 PAGES.accueil = function () {
-  var actifs = S.ressources.filter(function (r) { return r.statut === 'actif'; });
+  var actifs = S.ressources.filter(function (r) { return r.statut === 'actif' && !r.hors_cdc; }), horsCdc = S.ressources.filter(function (r) { return r.statut === 'actif' && r.hors_cdc; }).length;
   var a3 = alertes3(), d213 = aPoser();
   var ouverts = S.besoins.filter(function (b) { return b.statut === 'ouvert'; });
   var il30 = new Date(Date.now() - 30 * 86400000);
@@ -188,7 +189,7 @@ PAGES.accueil = function () {
   var prochain = S.comops.filter(function (c) { return c.statut !== 'tenu' && dt(c.date_comop) >= aujourdhui(); }).sort(function (a, b) { return dt(a.date_comop) - dt(b.date_comop); })[0];
   page.innerHTML = enTete('Centre de compétences Harington chez STET', 'Tableau de bord', h(new Date().toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))) +
     '<div class="kpis">' +
-    '<a class="kpi" href="#ressources"><small>Consultants en mission</small><b>' + actifs.length + '</b><span>ressources actives</span></a>' +
+    '<a class="kpi" href="#ressources"><small>Consultants CDC en mission</small><b>' + actifs.length + '</b><span>' + (horsCdc ? '+ ' + horsCdc + ' hors CDC' : 'ressources actives') + '</span></a>' +
     '<a class="kpi ' + (a3.length ? 'alerte' : '') + '" href="#remplacements"><small>Sorties à 3 ans</small><b>' + a3.length + '</b><span>dans les 6 mois, à traiter</span></a>' +
     '<a class="kpi ' + (d213.length ? 'alerte' : '') + '" href="#jours"><small>Plafond ' + S.plafond + ' j · ' + S.annee + '</small><b>' + d213.length + '</b><span>avec des jours à poser</span></a>' +
     '<a class="kpi" href="#besoins"><small>Consultations en cours</small><b>' + ouverts.length + '</b><span>' + ouverts.filter(function (b) { return !posDe(b.id).some(function (p) { return p.statut !== 'a_envoyer'; }); }).length + ' sans proposition</span></a>' +
@@ -209,7 +210,7 @@ PAGES.ressources = function () {
   page.innerHTML = enTete('Centre de compétences', 'Ressources', S.ressources.filter(function (r) { return r.statut === 'actif'; }).length + ' consultants en mission · sortie à 3 ans en fin juin ou fin décembre', estH() ? '<button class="btn rose" id="imp">Importer un export VSA</button><button class="btn" id="aj">Ajouter</button>' : '') +
     '<div class="carte"><div class="outils" style="margin-bottom:12px"><input type="search" id="rch" placeholder="Rechercher (nom, UO, ECM, profil…)" value="' + h(filtreR.txt) + '" style="min-width:280px" aria-label="Rechercher"><select id="fst" aria-label="Statut"><option value="actif">En mission</option><option value="sorti">Sortis</option><option value="tous">Tous</option></select><span class="muted">' + l.length + ' ressource' + (l.length > 1 ? 's' : '') + '</span></div>' +
     (l.length ? '<div class="defil"><table><thead><tr><th>Consultant</th><th>UO</th><th>ECM</th><th>Profil</th><th class="c">Entrée</th><th>Ancienneté</th><th>Sortie (3 ans)</th><th>Statut</th></tr></thead><tbody>' +
-      l.map(function (r) { var n = niveau3(r), e = echeance3(r); return '<tr class="clic" data-id="' + r.id + '"><td><b>' + h(nomR(r)) + '</b>' + (r.matricule ? '<br><span class="muted petit">' + h(r.matricule) + '</span>' : '') + '</td><td>' + h(r.uo || '') + '</td><td>' + h(r.ecm || '') + '</td><td>' + h(r.profil || '') + '</td><td class="c">' + fd(r.date_demarrage) + '</td><td>' + h(anciennete(r)) + '</td><td>' + (e ? h(libSortie(e)) + (e.modifiee ? ' <span class="muted petit">(ajustée)</span>' : '') + ' ' : '') + (n ? '<span class="badge ' + n.cls + '">' + h(n.txt) + '</span>' : '') + '</td><td>' + (r.statut === 'actif' ? '<span class="badge b-ok">En mission</span>' : '<span class="badge b-neutre">Sorti' + (r.date_fin ? ' le ' + fd(r.date_fin) : '') + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>'
+      l.map(function (r) { var n = niveau3(r), e = echeance3(r); return '<tr class="clic" data-id="' + r.id + '"><td><b>' + h(nomR(r)) + '</b>' + (r.matricule ? '<br><span class="muted petit">' + h(r.matricule) + '</span>' : '') + '</td><td>' + (r.hors_cdc ? '<span class="badge b-neutre">Hors CDC</span>' : h(r.uo || '')) + '</td><td>' + h(r.ecm || '') + '</td><td>' + h(r.profil || '') + '</td><td class="c">' + fd(r.date_demarrage) + '</td><td>' + h(anciennete(r)) + '</td><td>' + (e ? h(libSortie(e)) + (e.modifiee ? ' <span class="muted petit">(ajustée)</span>' : '') + ' ' : '') + (n ? '<span class="badge ' + n.cls + '">' + h(n.txt) + '</span>' : '') + '</td><td>' + (r.statut === 'actif' ? '<span class="badge b-ok">En mission</span>' : '<span class="badge b-neutre">Sorti' + (r.date_fin ? ' le ' + fd(r.date_fin) : '') + '</span>') + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="vide">' + (S.ressources.length ? 'Aucune ressource ne correspond.' : 'Aucune ressource pour l\'instant. ' + (estH() ? 'Importez l\'export VSA, ou le suivi des jours (page 213 jours), pour commencer.' : '')) + '</p>') + '</div>';
   $('#fst').value = filtreR.statut;
   $('#rch').addEventListener('input', function (e) { filtreR.txt = e.target.value; var p = e.target.selectionStart; PAGES.ressources(); var i = $('#rch'); i.focus(); i.setSelectionRange(p, p); });
@@ -226,7 +227,7 @@ function ficheRessource(r) {
     '<div class="ligne">' + champ(r, 'equipe_stet', 'Équipe chez STET', 0, ro) + champ(r, 'email', 'E-mail', 'email', ro) + '<label class="f">Statut<select name="statut"' + (ro ? ' disabled' : '') + '><option value="actif">En mission</option><option value="sorti">Sorti</option></select></label></div>' +
     '<div class="ligne">' + champ(r, 'date_demarrage', 'Date d\'entrée en mission', 'date', ro) + champ(r, 'date_sortie', 'Date de sortie ajustée (sinon règle)', 'date', ro) + champ(r, 'date_fin', 'Fin de mission effective', 'date', ro) + '</div>' +
     (auto ? '<p class="muted" style="margin:0">Règle des 3 ans : sortie prévue <b>' + h(libSortie({ sortie: auto })) + '</b>' + (r.date_sortie ? ', ajustée au <b>' + fd(r.date_sortie) + '</b>' : '') + '.</p>' : '') +
-    '<div class="ligne">' + champ(r, 'regle_jours', 'Objectif annuel de jours (si particulier)', 'number', ro, ' step="0.5" min="0" max="366"') + '</div>' +
+    '<div class="ligne">' + champ(r, 'regle_jours', 'Objectif annuel de jours (si particulier)', 'number', ro, ' step="0.5" min="0" max="366"') + '<label class="chk" style="align-self:end"><input type="checkbox" name="hors_cdc"' + (r.hors_cdc ? ' checked' : '') + (ro ? ' disabled' : '') + '> Hors CDC (213 jours seulement)</label></div>' +
     '<label class="f">Commentaire<textarea name="commentaire"' + (ro ? ' disabled' : '') + '>' + h(r.commentaire || '') + '</textarea></label>' +
     '<div class="pied">' + (r.id && !ro ? '<button class="btn danger" type="button" id="suppr" style="margin-right:auto">Supprimer</button>' : '') + '<button class="btn sec" type="button" data-fermer>' + (ro ? 'Fermer' : 'Annuler') + '</button>' + (ro ? '' : '<button class="btn" type="submit">Enregistrer</button>') + '</div></form>', function (d) {
     $('[name=statut]', d).value = r.statut || 'actif';
@@ -382,7 +383,7 @@ PAGES.jours = function () {
     .map(function (r) { return { r: r, b: bilan213(r, y) }; });
   var theo = []; for (var m = 0; m < 12; m++) theo.push(ouvresMois(y, m));
   var nbAP = l.filter(function (x) { return x.b.aposerF > 0; }).length;
-  var tx = l.filter(function (x) { return x.b.taux != null; });
+  var tx = l.filter(function (x) { return x.b.taux != null && !x.r.hors_cdc; });
   page.innerHTML = enTete('Pilotage des ' + S.plafond + ' jours · IQ7', f >= 0 ? 'Situation à fin ' + MOIS_L[f] + ' ' + y : 'Jours travaillés ' + y,
       (f >= 0 && f < 11 ? 'Projection ' + MOIS_L[f + 1] + (f < 10 ? ' – décembre' : '') + ' avec les jours ouvrés STET (lundi de Pentecôte travaillé). ' : '') + 'Objectif proratisé pour les arrivées en cours d\'année ; fermeture STET de ' + nb(S.fermeture) + ' j déduite.',
       '<select id="an" aria-label="Année">' + [y - 1, y, y + 1].map(function (a) { return '<option' + (a === y ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select>' + (ro ? '' : '<button class="btn rose" id="impJ">Importer le suivi Excel</button><select id="mremp" aria-label="Mois à pré-remplir"><option value="">Pré-remplir un mois…</option>' + MOIS_L.map(function (n, i) { return '<option value="' + i + '">' + n + ' (' + theo[i] + ' j ouvrés)</option>'; }).join('') + '</select>')) +
@@ -395,7 +396,7 @@ PAGES.jours = function () {
           var ph = (i > f && o) ? o : '';
           if (!o && v == null) return '<td class="c muted">–</td>';
           return '<td class="c">' + (ro ? (v != null ? '<span' + (v < 10 ? ' style="color:#C0392B"' : '') + '>' + nb(v) + '</span>' : '<span class="muted">' + (ph !== '' ? '(' + ph + ')' : '') + '</span>') : '<input class="j' + (v != null && v < 10 ? ' bas' : '') + '" inputmode="decimal" data-r="' + r.id + '" data-m="' + k + '" value="' + (v != null ? String(v).replace('.', ',') : '') + '" placeholder="' + ph + '" aria-label="' + h(nomR(r)) + ' ' + MOIS_L[i] + '">') + '</td>';
-        }).join('') + '<td class="c"><b>' + nb(x.b.cons) + '</b></td><td class="c muted">' + nb(x.b.prev) + '</td><td class="c">' + nb(x.b.regle) + (x.b.prorata ? '<br><span class="muted petit">' + (x.b.manuel ? 'particulier' : 'prorata') + '</span>' : '') + '</td><td class="c">' + (x.b.aposer > 0 ? '<b>' + nb(x.b.aposer) + '</b>' : '<span class="muted">–</span>') + '</td><td class="c">' + (x.b.aposerF > 0 ? '<span class="badge b-rose">' + nb(x.b.aposerF) + '</span>' : '<span class="muted">–</span>') + '</td><td class="c">' + (x.b.taux != null ? '<span class="badge ' + (x.b.taux >= S.seuils.iq7 ? 'b-ok' : 'b-bad') + '">' + x.b.taux + ' %</span>' : '') + (x.b.manquants ? '<br><span class="muted petit">' + x.b.manquants + ' mois non saisi' + (x.b.manquants > 1 ? 's' : '') + '</span>' : '') + '</td></tr>';
+        }).join('') + '<td class="c"><b>' + nb(x.b.cons) + '</b></td><td class="c muted">' + nb(x.b.prev) + '</td><td class="c">' + nb(x.b.regle) + (x.b.prorata ? '<br><span class="muted petit">' + (x.b.manuel ? 'particulier' : 'prorata') + '</span>' : '') + '</td><td class="c">' + (x.b.aposer > 0 ? '<b>' + nb(x.b.aposer) + '</b>' : '<span class="muted">–</span>') + '</td><td class="c">' + (x.b.aposerF > 0 ? '<span class="badge b-rose">' + nb(x.b.aposerF) + '</span>' : '<span class="muted">–</span>') + '</td><td class="c">' + (r.hors_cdc ? '<span class="badge b-neutre">Hors CDC</span>' : x.b.taux != null ? '<span class="badge ' + (x.b.taux >= S.seuils.iq7 ? 'b-ok' : 'b-bad') + '">' + x.b.taux + ' %</span>' : '') + (x.b.manquants ? '<br><span class="muted petit">' + x.b.manquants + ' mois non saisi' + (x.b.manquants > 1 ? 's' : '') + '</span>' : '') + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="legende"><span>Grisé : jours ouvrés projetés (mois non saisi)</span><span>À poser = consommé + prévu – objectif</span><span>IQ7 = jours travaillés ÷ jours ouvrés depuis janvier ou l\'arrivée · engagement > ' + S.seuils.iq7 + ' %</span></div>'
       : '<p class="vide">Aucun consultant à afficher.' + (ro ? '' : ' Importez votre suivi Excel des jours pour démarrer.') + '</p>') + '</div>';
   $('#an').onchange = function (e) { S.annee = +e.target.value; PAGES.jours(); pastilles(); };
@@ -532,8 +533,8 @@ function retourStet(x) {
 var horizonR = 12;
 PAGES.remplacements = function () {
   var H = estH();
-  var l = S.ressources.filter(function (r) { var e = echeance3(r); return r.statut === 'actif' && e && e.reste <= horizonR * 30.4; }).sort(function (a, b) { return echeance3(a).sortie - echeance3(b).sortie; });
-  var sansDate = S.ressources.filter(function (r) { return r.statut === 'actif' && !r.date_demarrage && !r.date_sortie; }).length;
+  var l = S.ressources.filter(function (r) { var e = echeance3(r); return r.statut === 'actif' && !r.hors_cdc && e && e.reste <= horizonR * 30.4; }).sort(function (a, b) { return echeance3(a).sortie - echeance3(b).sortie; });
+  var sansDate = S.ressources.filter(function (r) { return r.statut === 'actif' && !r.hors_cdc && !r.date_demarrage && !r.date_sortie; }).length;
   page.innerHTML = enTete('Anticipation des sorties', 'Règle des 3 ans', 'Sortie en fin juin ou fin décembre qui suit les 3 ans de mission, ajustable au cas par cas.', '<label class="chk">Horizon <select id="hz"><option value="6">6 mois</option><option value="12">12 mois</option><option value="18">18 mois</option><option value="24">24 mois</option></select></label>') +
     (sansDate ? '<p class="carte" style="background:var(--warnbg);border-color:#F0D9A8">' + sansDate + ' consultant' + (sansDate > 1 ? 's' : '') + ' en mission sans date d\'entrée : pas de règle des 3 ans possible. Complétez-les dans <a href="#ressources">Ressources</a>.</p>' : '') +
     '<div class="carte">' + (l.length ? '<div class="defil"><table><thead><tr><th>Collaborateur</th><th>ECM</th><th>Profil</th><th class="c">Entrée</th><th>Sortie</th><th>Remplacement</th><th>Remplaçant · démarrage</th><th>Commentaire</th>' + (H ? '<th></th>' : '') + '</tr></thead><tbody>' +
@@ -546,6 +547,52 @@ PAGES.remplacements = function () {
   var vide = function (v) { return v.trim() || null; };
   maj('data-rs', 'rempl_statut'); maj('data-rc', 'rempl_commentaire', vide); maj('data-rp', 'rempl_remplacant', vide); maj('data-rd', 'rempl_demarrage', vide); maj('data-sd', 'date_sortie', vide);
   $$('[data-ob]').forEach(function (bt) { bt.onclick = function () { var r = parId(S.ressources, bt.dataset.ob), e = echeance3(r); editerBesoin(null, { titre: 'Remplacement de ' + nomR(r) + (r.profil ? ' — ' + r.profil : ''), num_uo: r.uo, typologie: r.profil, demandeur: r.ecm, date_souhaitee: iso(new Date(e.sortie.getTime() - 30 * 86400000)), priorite: e.reste <= 90 ? 'haute' : 'normale', remplacement_de: r.id, description: nomR(r) + ' sort le ' + fd(iso(e.sortie)) + ' (règle des 3 ans). Prévoir un mois de passation.' }); }; });
+};
+
+// ---------- TJM ----------
+var anneeTjm = null;
+function eur(n) { return n == null || n === '' ? '' : Number(n).toLocaleString('fr-FR', { maximumFractionDigits: 0 }) + ' €'; }
+function pct(n) { return n == null || !isFinite(n) ? '' : (n > 0 ? '+' : '') + (Math.round(n * 1000) / 10).toLocaleString('fr-FR') + ' %'; }
+PAGES.tjm = function () {
+  var annees = Array.from(new Set(S.tjm.map(function (t) { return t.annee; }))).sort();
+  if (!anneeTjm) anneeTjm = annees.length ? annees[annees.length - 1] : new Date().getFullYear() + 1;
+  var y = anneeTjm, H = estH();
+  var T = {}; S.tjm.forEach(function (t) { if (t.annee === y) T[t.ressource_id] = t; });
+  var res = S.ressources.filter(function (r) { return r.statut === 'actif' || T[r.id]; });
+  var groupes = {}; res.forEach(function (r) { var k = (r.hors_cdc ? '2' : '1') + '|' + (r.ecm || 'Sans ECM'); (groupes[k] = groupes[k] || []).push(r); });
+  var cles = Object.keys(groupes).sort();
+  var cdc = res.filter(function (r) { return !r.hors_cdc && T[r.id] && T[r.id].tjm_actuel != null; });
+  var moyA = cdc.length ? cdc.reduce(function (a, r) { return a + Number(T[r.id].tjm_actuel); }, 0) / cdc.length : null;
+  var avecC = res.filter(function (r) { return T[r.id] && T[r.id].tjm_cible != null && T[r.id].tjm_actuel != null; });
+  var sa = avecC.reduce(function (a, r) { return a + Number(T[r.id].tjm_actuel); }, 0), sc = avecC.reduce(function (a, r) { return a + Number(T[r.id].tjm_cible); }, 0);
+  var sous = cdc.filter(function (r) { return T[r.id].tjm_grille != null && Number(T[r.id].tjm_actuel) < Number(T[r.id].tjm_grille); }).length;
+  var inp = function (r, k, v, w) { return H ? '<input type="' + (k === 'statut_collab' ? 'text' : 'number') + '" data-t="' + r.id + '" data-k="' + k + '" value="' + h(v == null ? '' : v) + '" style="width:' + (w || 84) + 'px;min-height:30px;text-align:' + (k === 'statut_collab' ? 'left' : 'right') + '" aria-label="' + k + ' ' + h(nomR(r)) + '"' + (k === 'statut_collab' ? ' list="statuts"' : ' step="1" min="0"') + '>' : h(k === 'statut_collab' ? (v || '') : eur(v)); };
+  page.innerHTML = enTete('Tarification', 'TJM ' + y, 'TJM actuels, grille du centre de compétences et cibles de renégociation.', '<select id="anT" aria-label="Année">' + (annees.length ? annees : [y]).concat([y + 1]).filter(function (a, i, t) { return t.indexOf(a) === i; }).map(function (a) { return '<option' + (a === y ? ' selected' : '') + '>' + a + '</option>'; }).join('') + '</select>') +
+    '<div class="kpis"><div class="kpi"><small>TJM moyen actuel (CDC)</small><b>' + (moyA ? eur(Math.round(moyA)) : '—') + '</b><span>' + cdc.length + ' consultants</span></div><div class="kpi"><small>Sous la grille CDC</small><b>' + sous + '</b><span>TJM actuel inférieur à la grille</span></div><div class="kpi"><small>Cibles ' + y + ' fixées</small><b>' + avecC.length + '</b><span>' + (sa ? 'hausse moyenne ' + pct((sc - sa) / sa) : '') + '</span></div><div class="kpi"><small>Gain journalier visé</small><b>' + (sa ? eur(sc - sa) : '—') + '</b><span>somme des hausses de TJM</span></div></div>' +
+    '<datalist id="statuts"><option value="Indépendant"><option value="Interne"></datalist>' +
+    '<div class="carte"><div class="defil"><table><thead><tr><th>Consultant</th><th>UO</th><th>Statut</th><th class="c">TJM actuel</th><th class="c">Grille CDC</th><th class="c">Écart à la grille</th><th class="c rose">Cible ' + y + '</th><th class="c rose">Hausse</th></tr></thead><tbody>' +
+    cles.map(function (k) {
+      var ecm = k.split('|')[1], hors = k[0] === '2';
+      return '<tr><td colspan="8" style="background:var(--alt);font-weight:700;color:var(--navy)">' + h(ecm) + (hors ? ' <span class="badge b-neutre">Hors CDC</span>' : '') + '</td></tr>' + groupes[k].sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); }).map(function (r) {
+        var t = T[r.id] || {}, a = t.tjm_actuel != null ? Number(t.tjm_actuel) : null, g = t.tjm_grille != null ? Number(t.tjm_grille) : null, c = t.tjm_cible != null ? Number(t.tjm_cible) : null;
+        var ec = a != null && g != null ? a - g : null;
+        return '<tr><td><b>' + h(nomR(r)) + '</b></td><td>' + (r.hors_cdc ? '<span class="muted">hors CDC</span>' : h(r.uo || '')) + '</td><td>' + inp(r, 'statut_collab', t.statut_collab, 135) + '</td><td class="c">' + inp(r, 'tjm_actuel', a) + '</td><td class="c">' + (r.hors_cdc && g == null && !H ? '<span class="muted">hors grille</span>' : inp(r, 'tjm_grille', g)) + '</td><td class="c">' + (ec == null ? '' : '<span class="badge ' + (ec < 0 ? 'b-warn' : 'b-ok') + '">' + (ec > 0 ? '+' : '') + nb(ec, 0) + ' €</span>') + '</td><td class="c">' + inp(r, 'tjm_cible', c) + '</td><td class="c">' + (c != null && a ? '<b>' + pct((c - a) / a) + '</b>' : '') + '</td></tr>';
+      }).join('');
+    }).join('') + '</tbody></table></div><div class="legende"><span>Écart à la grille = TJM actuel – grille CDC (orange : sous la grille)</span><span>Hausse = (cible – actuel) ÷ actuel</span></div></div>';
+  $('#anT').onchange = function (e) { anneeTjm = +e.target.value; PAGES.tjm(); };
+  if (!H) return;
+  $$('[data-t]').forEach(function (i) {
+    i.addEventListener('change', async function () {
+      var rid = i.dataset.t, k = i.dataset.k, v = i.value.trim();
+      var o = { ressource_id: rid, annee: y, maj_le: new Date().toISOString() }; o[k] = v === '' ? null : (k === 'statut_collab' ? v : Number(v));
+      var ex = S.tjm.find(function (t) { return t.ressource_id === rid && t.annee === y; });
+      try {
+        if (ex) { var u = {}; u[k] = o[k]; u.maj_le = o.maj_le; await q(db.from('tjm').update(u).eq('ressource_id', rid).eq('annee', y)); ex[k] = o[k]; }
+        else { await q(db.from('tjm').insert(o)); S.tjm.push(o); }
+        toast('Enregistré.'); var f = [rid, k]; PAGES.tjm(); var n = $('[data-t="' + f[0] + '"][data-k="' + f[1] + '"]'); if (n) n.focus();
+      } catch (er) { erreur(er); }
+    });
+  });
 };
 
 // ---------- COMOP ----------
@@ -569,7 +616,7 @@ function photoIndicateurs(dateComop, depuis) {
   var topRefus = Object.keys(refusParB).sort(function (a, b) { return refusParB[b] - refusParB[a]; }).slice(0, 2).map(function (id) { var b = parId(S.besoins, id) || {}; return 'la consultation ' + (b.specificite || b.typologie || b.titre); });
   // IQ7
   var actifs = S.ressources.filter(function (r) { return actifEnAnnee(r, y) && (r.statut === 'actif' || (r.date_fin && dt(r.date_fin).getFullYear() === y)); }).sort(function (a, b) { return (a.nom || '').localeCompare(b.nom || ''); });
-  var lignesI7 = actifs.map(function (r, i) {
+  var lignesI7 = actifs.filter(function (r) { return !r.hors_cdc; }).map(function (r, i) {
     var bl = bilan213(r, y), dd2 = dt(r.date_demarrage), avant = dd2 && dd2.getFullYear() === y ? Math.min(dd2.getMonth(), f + 1) : 0;
     var j = []; for (var m = 0; m <= f; m++) { var v = IDX[cle(r, y, m)]; j.push(v == null ? null : v); }
     return { num: i + 1, uo: r.uo || '', nom: (r.nom || '').toUpperCase(), prenom: r.prenom || '', ecm: r.ecm || '', jours: j, demarrage: avant > 0 ? { avant: avant, libelle: fd(r.date_demarrage).slice(0, 5) } : null, taux: bl.taux };
@@ -580,7 +627,7 @@ function photoIndicateurs(dateComop, depuis) {
   var equipes = Object.keys(parEcm).sort(function (a, b) { return parEcm[b].length - parEcm[a].length; }).map(function (e) { return { ecm: e.split(/\s+/)[0], ecm_complet: e, lignes: parEcm[e] }; });
   // Règle des 3 ans : sorties des 12 prochains mois
   var LIB = { effectue: 'Remplacement effectué', prolongee: 'Mission prolongée', pas_de_remplacement: 'Pas de remplacement', en_reflexion: 'En réflexion', besoin_ouvert: 'Consultation ouverte', remplacant_identifie: 'Remplaçant identifié', a_lancer: 'Remplacement à lancer', '': 'Remplacement à traiter' };
-  var rempl = S.ressources.filter(function (r) { var e = echeance3(r); return r.statut === 'actif' && e && e.reste <= 366; }).sort(function (a, b) { return echeance3(a).sortie - echeance3(b).sortie; }).map(function (r) {
+  var rempl = S.ressources.filter(function (r) { var e = echeance3(r); return r.statut === 'actif' && !r.hors_cdc && e && e.reste <= 366; }).sort(function (a, b) { return echeance3(a).sortie - echeance3(b).sortie; }).map(function (r) {
     var e = echeance3(r), st = r.rempl_statut || '';
     var det = st === 'pas_de_remplacement' ? 'non envisagé par la STET' : [r.rempl_remplacant, r.rempl_demarrage ? 'démarrage ' + fd(r.rempl_demarrage) : ''].filter(Boolean).join(' · ');
     if (r.rempl_commentaire) det = det ? det + ' · ' + r.rempl_commentaire : r.rempl_commentaire;
@@ -591,7 +638,7 @@ function photoIndicateurs(dateComop, depuis) {
   return {
     v: 2, le: new Date().toISOString(), date: dateComop, depuis: depuis || null, plafond: S.plafond, fermeture: S.fermeture, seuils: S.seuils,
     horizon: derniere.replace(/^Fin juin/, 'fin juin').replace(/^Décembre/, 'décembre'),
-    effectif: S.ressources.filter(function (r) { return r.statut === 'actif'; }).length,
+    effectif: S.ressources.filter(function (r) { return r.statut === 'actif' && !r.hors_cdc; }).length,
     actions_prec: prec ? (prec.actions || []) : [],
     propositions: lignesP,
     consultations: { total: bs.length, en_cours: bs.filter(function (b) { return b.statut === 'ouvert'; }).length, cloture: bs.filter(function (b) { return b.statut !== 'ouvert'; }).length },

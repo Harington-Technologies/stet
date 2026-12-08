@@ -223,3 +223,16 @@ alter table public.positionnements add column if not exists iq5 numeric(5,1);
 alter table public.comops add column if not exists cr jsonb not null default '{}';
 insert into public.parametres values ('fermeture_stet', '5') on conflict do nothing;
 insert into public.parametres values ('seuils_iq', '{"iq1":5,"iq3":5,"iq4":10,"iq5":5}') on conflict do nothing;
+
+-- ---------- TJM et consultants hors CDC ----------
+alter table public.ressources add column if not exists hors_cdc boolean not null default false;  -- hors CDC : 213 jours seulement
+create table if not exists public.tjm (
+  ressource_id uuid not null references public.ressources(id) on delete cascade,
+  annee int not null,
+  tjm_actuel numeric(8,2), tjm_grille numeric(8,2), statut_collab text, tjm_cible numeric(8,2), commentaire text,
+  maj_le timestamptz not null default now(),
+  primary key (ressource_id, annee)
+);
+alter table public.tjm enable row level security;
+create policy tjm_lire on public.tjm for select to authenticated using (public.est_membre());
+create policy tjm_ecrire on public.tjm for all to authenticated using (public.est_harington()) with check (public.est_harington());

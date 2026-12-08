@@ -10,6 +10,7 @@ Site statique (GitHub Pages, branche `main`, racine). Données et sécurité : p
 - **Consultations et UO** : demandes d'UO (num UO, réf. Oalia, typologie, séniorité, spécificité, prescripteur), propositions (envoi, retour, Go/NoGo, présentation, retour après entretien, début de mission), CV, KPI IQ1/IQ3/IQ4/IQ5 en jours ouvrés (calculés ou saisis), retours de STET.
 - **Règle des 3 ans** : sortie en fin juin ou fin décembre qui suit les 3 ans (ajustable), suivi du remplacement (remplaçant, démarrage, prolongation, pas de remplacement), ouverture de la consultation.
 - **COMOP** : indicateurs figés, plan d'action du précédent COMOP, relevé de décisions, compte rendu pré-rempli ; génération du support et du compte rendu en PowerPoint à la charte Harington (`assets/js/comop-pptx.js`, pptxgenjs dans le navigateur).
+- **TJM** : TJM actuel, grille CDC, statut, cible de l'année et hausse, par ECM (visible par STET, modifiable par Harington). Consultants hors CDC : comptés dans les 213 jours uniquement.
 - **Droits et accès** : demandes, rôles, retrait, réinitialisation de la double authentification, paramètres (plafond, fermeture STET, seuils IQ).
 
 ## Sécurité

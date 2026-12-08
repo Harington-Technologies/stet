@@ -196,3 +196,30 @@ grant execute on function public.mon_role(), public.est_membre(), public.est_har
 
 -- ---------- Premier administrateur ----------
 insert into public.equipe (email, nom, role) values ('wessafi@harington.fr', 'Wadi Essafi', 'admin') on conflict do nothing;
+
+-- ---------- Modèle COMOP STET (UO, ECM, IQ, règle des 3 ans, compte rendu) ----------
+alter table public.ressources add column if not exists uo text;
+alter table public.ressources add column if not exists ecm text;
+alter table public.ressources add column if not exists date_sortie date;          -- sortie ajustée (sinon fin juin / fin décembre après 3 ans)
+alter table public.ressources add column if not exists regle_jours numeric(6,2);  -- objectif annuel particulier (sinon 213 au prorata)
+alter table public.ressources add column if not exists rempl_remplacant text;
+alter table public.ressources add column if not exists rempl_demarrage date;
+alter table public.ressources drop constraint if exists ressources_rempl_statut_check;
+alter table public.ressources add constraint ressources_rempl_statut_check check (rempl_statut in ('','a_lancer','en_reflexion','besoin_ouvert','remplacant_identifie','effectue','prolongee','pas_de_remplacement'));
+alter table public.besoins add column if not exists num_uo text;
+alter table public.besoins add column if not exists ref_oalia text;
+alter table public.besoins add column if not exists typologie text;
+alter table public.besoins add column if not exists seniorite text;
+alter table public.besoins add column if not exists specificite text;
+alter table public.besoins add column if not exists suivi text;
+alter table public.positionnements add column if not exists date_retour_prescripteur date;
+alter table public.positionnements add column if not exists go_nogo text not null default '' check (go_nogo in ('','go','nogo'));
+alter table public.positionnements add column if not exists date_retour_entretien date;
+alter table public.positionnements add column if not exists date_debut_mission date;
+alter table public.positionnements add column if not exists iq1 numeric(5,1);
+alter table public.positionnements add column if not exists iq3 numeric(5,1);
+alter table public.positionnements add column if not exists iq4 numeric(5,1);
+alter table public.positionnements add column if not exists iq5 numeric(5,1);
+alter table public.comops add column if not exists cr jsonb not null default '{}';
+insert into public.parametres values ('fermeture_stet', '5') on conflict do nothing;
+insert into public.parametres values ('seuils_iq', '{"iq1":5,"iq3":5,"iq4":10,"iq5":5}') on conflict do nothing;

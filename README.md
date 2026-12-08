@@ -5,12 +5,12 @@ Pilotage du centre de compétences Harington chez STET — https://stet.harrypil
 Site statique (GitHub Pages, branche `main`, racine). Données et sécurité : projet Supabase dédié **harrypilot-stet** (`cmuyfhcynjnyjcdzunka`, Paris).
 
 ## Modules
-- **Ressources** : consultants en mission, import d'un export VSA (Excel/CSV, colonnes choisies à l'import), date de démarrage de mission.
-- **213 jours** : jours travaillés par consultant et par mois, projection sur l'année avec les jours ouvrés (fériés français), jours de congés à poser pour rester sous le plafond.
-- **Besoins et candidats** : besoins STET, CV (stockage privé), CV envoyés, présentations, retours de STET.
-- **Remplacements 3 ans** : alerte à l'approche des 3 ans de mission (rouge < 3 mois ou dépassé, orange < 6 mois), suivi du remplacement et ouverture du besoin.
-- **COMOP** : préparation (indicateurs figés, ordre du jour), points, décisions, actions reprises d'un COMOP à l'autre, impression PDF.
-- **Droits et accès** : demandes, rôles, retrait, réinitialisation de la double authentification, plafond de jours.
+- **Ressources** : consultants en mission (UO, ECM, profil, date d'entrée), import d'un export VSA.
+- **213 jours et IQ7** : jours travaillés par mois (saisie ou import du suivi Excel), calendrier STET (fériés, lundi de Pentecôte travaillé), objectif au prorata pour les arrivées en cours d'année, jours à poser avec et sans la fermeture STET, taux d'activité IQ7.
+- **Consultations et UO** : demandes d'UO (num UO, réf. Oalia, typologie, séniorité, spécificité, prescripteur), propositions (envoi, retour, Go/NoGo, présentation, retour après entretien, début de mission), CV, KPI IQ1/IQ3/IQ4/IQ5 en jours ouvrés (calculés ou saisis), retours de STET.
+- **Règle des 3 ans** : sortie en fin juin ou fin décembre qui suit les 3 ans (ajustable), suivi du remplacement (remplaçant, démarrage, prolongation, pas de remplacement), ouverture de la consultation.
+- **COMOP** : indicateurs figés, plan d'action du précédent COMOP, relevé de décisions, compte rendu pré-rempli ; génération du support et du compte rendu en PowerPoint à la charte Harington (`assets/js/comop-pptx.js`, pptxgenjs dans le navigateur).
+- **Droits et accès** : demandes, rôles, retrait, réinitialisation de la double authentification, paramètres (plafond, fermeture STET, seuils IQ).
 
 ## Sécurité
 - Création de compte → confirmation de l'adresse → validation par un administrateur (ou adresse autorisée à l'avance).
@@ -19,7 +19,7 @@ Site statique (GitHub Pages, branche `main`, racine). Données et sécurité : p
 - Déconnexion après 30 minutes d'inactivité.
 
 ## Fichiers
-- `index.html` : le pilotage · `connexion.html` : connexion, création d'accès, double authentification
+- `index.html` + `assets/js/pilotage.js` : le pilotage · `connexion.html` : connexion, création d'accès, double authentification
 - `assets/js/config.js` : URL et clé publishable Supabase (publiques)
 - `supabase/schema.sql` : tables, RLS, stockage · `supabase/functions/stet-acces` : comptes et e-mails (Resend)
 

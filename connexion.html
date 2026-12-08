@@ -5,22 +5,22 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Connexion · Harry Pilot STET</title>
-<link rel="icon" href="icone.svg" type="image/svg+xml">
-<link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="icon" href="icone.png" type="image/png">
+<link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500&display=swap" rel="stylesheet">
 <style>
-:root{--navy:#21324E;--navy2:#304870;--rose:#C187A1;--plum:#784E61;--bg:#F1F4F7;--line:#D7DDE5;--ink:#1B1C1C;--muted:#4A5468;--ok:#2E6B4F;--bad:#A3312F}
+:root{--navy:#354866;--navy2:#2A3A54;--rose:#C187A1;--plum:#9A5B78;--bg:#F6F7FA;--line:#DAE2EC;--ink:#2B343E;--muted:#5E6B7D;--ok:#1F6B3A;--bad:#9B2C2C}
 *{box-sizing:border-box}
-body{margin:0;min-height:100vh;font-family:'Open Sans',system-ui,sans-serif;color:var(--ink);background:var(--bg);display:flex;align-items:center;justify-content:center;padding:32px 16px}
+body{margin:0;min-height:100vh;font-family:Arial,'Helvetica Neue',sans-serif;color:var(--ink);background:var(--bg);display:flex;align-items:center;justify-content:center;padding:32px 16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:22px;padding:32px 34px;width:100%;max-width:400px;display:flex;flex-direction:column;gap:22px}
 .brand{display:flex;align-items:center;gap:12px}
 .brand .logo{width:44px;height:44px;border-radius:13px;background:var(--navy);display:flex;align-items:center;justify-content:center;flex:none}
-.brand b{display:block;color:var(--navy);font-size:16px}.brand small{color:var(--muted);font-size:13px}
+.brand b{display:block;font-family:Poppins,Arial,sans-serif;font-weight:500;color:var(--navy);font-size:16px}.brand small{color:var(--muted);font-size:13px}
 .tabs{display:flex;background:#E4E9F0;border-radius:999px;padding:5px}
-.tabs button{flex:1;border:0;background:none;border-radius:999px;padding:11px 10px;font:600 14px 'Open Sans',sans-serif;color:var(--navy);cursor:pointer}
+.tabs button{flex:1;border:0;background:none;border-radius:999px;padding:11px 10px;font:600 14px Arial,sans-serif;color:var(--navy);cursor:pointer}
 .tabs button[aria-selected=true]{background:var(--navy);color:#fff}
 .tabs button:focus-visible,.btn:focus-visible,.lien:focus-visible{outline:3px solid var(--rose);outline-offset:2px}
 form{display:flex;flex-direction:column;gap:16px}
-h1{font-size:21px;color:var(--navy);margin:0}
+h1{font-family:Poppins,Arial,sans-serif;font-weight:400;font-size:22px;color:var(--navy);margin:0}
 label.f{display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:14px}
 label.f .hint{font-weight:400;font-size:12px;color:var(--muted)}
 input[type=email],input[type=password],input[type=text]{font:inherit;font-weight:400;font-size:15px;border:1px solid #BFC7D2;border-radius:12px;padding:11px 13px;min-height:46px}
@@ -29,10 +29,10 @@ input:focus{outline:2px solid var(--navy2);outline-offset:0;border-color:var(--n
 input[type=email],input[type=password],input[type=text]{width:100%;min-width:0}
 .check{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);line-height:1.5}
 .check input{margin-top:3px;width:17px;height:17px;flex:none}
-.btn{border:0;border-radius:999px;padding:14px 18px;font:700 15px 'Open Sans',sans-serif;cursor:pointer;color:#fff;background:var(--navy)}
+.btn{border:0;border-radius:999px;padding:14px 18px;font:700 15px Arial,sans-serif;cursor:pointer;color:#fff;background:var(--navy)}
 .btn.rose{background:var(--rose);color:var(--ink)}
 .btn:disabled{opacity:.6;cursor:wait}
-.lien{background:none;border:0;padding:0;color:var(--plum);font:600 14px 'Open Sans',sans-serif;text-decoration:underline;cursor:pointer;align-self:flex-start}
+.lien{background:none;border:0;padding:0;color:var(--plum);font:600 14px Arial,sans-serif;text-decoration:underline;cursor:pointer;align-self:flex-start}
 .qr{display:flex;gap:18px;align-items:center;flex-wrap:wrap}.qr img{width:170px;height:170px;border:1px solid var(--line);border-radius:12px;padding:6px;background:#fff}
 code.cle{font-size:13px;word-break:break-all;background:#F1F4F7;border-radius:8px;padding:6px 8px;display:inline-block}
 input.code{font-size:22px!important;letter-spacing:.35em;text-align:center}
@@ -44,7 +44,7 @@ p.aide{margin:0;font-size:14px;color:var(--muted);line-height:1.5}
 </head>
 <body>
 <main class="card">
-  <div class="brand"><span class="logo"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="1.8" aria-hidden="true"><path d="M3 21V9l6-4v4l6-4v4l6-4v16z"/><path d="M7 21v-4h3v4M14 21v-4h3v4"/></svg></span><span><b>Harry Pilot · STET</b><small>Centre de compétences Harington</small></span></div>
+  <div class="brand"><img src="assets/comop/logo-harington-carre.png" alt="" width="44" height="44"><span><b>Harry Pilot · STET</b><small>Centre de compétences Harington</small></span></div>
 
   <div class="tabs" role="tablist" aria-label="Connexion ou création d'accès" id="tabs">
     <button type="button" role="tab" id="tab-connexion" aria-controls="p-connexion" aria-selected="true">Se connecter</button>
